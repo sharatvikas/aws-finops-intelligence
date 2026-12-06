@@ -9,6 +9,9 @@ import anthropic
 from finops.analyzers.waste import WasteItem
 from finops.collectors.cost_explorer import DailySpend, ServiceSpend
 
+# Override with FINOPS_CLAUDE_MODEL to trade cost for depth.
+MODEL = os.environ.get("FINOPS_CLAUDE_MODEL", "claude-opus-5-5")
+
 _SYSTEM_PROMPT = """You are a senior FinOps engineer and AWS Solutions Architect.
 You help engineering teams understand their AWS cloud spend and reduce waste.
 
@@ -54,7 +57,7 @@ Daily trend (last 14 days):
 What likely caused this increase and what should the team investigate?"""
 
     resp = client.messages.create(
-        model="claude-opus-4-6",
+        model=MODEL,
         max_tokens=max_tokens,
         system=_SYSTEM_PROMPT,
         messages=[{"role": "user", "content": message}],
@@ -80,7 +83,7 @@ Provide:
 3. A note on whether this requires downtime or data migration"""
 
     resp = client.messages.create(
-        model="claude-opus-4-6",
+        model=MODEL,
         max_tokens=1024,
         system=_SYSTEM_PROMPT,
         messages=[{"role": "user", "content": message}],
@@ -118,7 +121,7 @@ Write 3-4 sentences suitable for a Slack message to engineering leadership.
 Focus on the most actionable insight and total potential savings."""
 
     resp = client.messages.create(
-        model="claude-opus-4-6",
+        model=MODEL,
         max_tokens=max_tokens,
         system=_SYSTEM_PROMPT,
         messages=[{"role": "user", "content": message}],
