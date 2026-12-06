@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import pytest
-from finops.analyzers.anomaly import detect_anomalies, CostAnomaly
+
+from finops.analyzers.anomaly import CostAnomaly, detect_anomalies
 from finops.collectors.cost_explorer import DailySpend
 
 
@@ -234,8 +235,9 @@ class TestRootCauseAnalyzer:
         )
 
     def _rows(self, dimension, value, baseline_amount, spike_amount):
-        from finops.collectors.cost_explorer import DimensionSpend
         from datetime import date, timedelta
+
+        from finops.collectors.cost_explorer import DimensionSpend
 
         rows = [
             DimensionSpend(dimension=dimension, value=value,

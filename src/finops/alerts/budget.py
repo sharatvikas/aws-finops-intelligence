@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import boto3
 from dataclasses import dataclass
-from typing import Optional
+
+import boto3
 
 
 @dataclass
@@ -22,7 +22,7 @@ class BudgetAlert:
 class BudgetManager:
     """Create, monitor, and manage AWS Budgets with SNS alerting."""
 
-    def __init__(self, account_id: Optional[str] = None) -> None:
+    def __init__(self, account_id: str | None = None) -> None:
         self.client = boto3.client("budgets")
         self.sns = boto3.client("sns")
         self.account_id = account_id or boto3.client("sts").get_caller_identity()["Account"]

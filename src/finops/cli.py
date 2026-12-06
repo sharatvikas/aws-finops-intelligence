@@ -7,14 +7,13 @@ import logging
 import os
 import sys
 from datetime import datetime
-from typing import Optional
 
 import boto3
 import click
+from rich import box
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
-from rich import box
 
 console = Console()
 # Progress/status chrome goes to stderr so `--json-output | jq` stays clean.
@@ -42,7 +41,7 @@ def _region(ctx: click.Context, session: boto3.Session) -> str:
 @click.option("--region", default=None, envvar="AWS_REGION", help="AWS region for resource scans")
 @click.option("--verbose", "-v", is_flag=True, help="Enable debug logging")
 @click.pass_context
-def cli(ctx: click.Context, profile: Optional[str], region: Optional[str], verbose: bool) -> None:
+def cli(ctx: click.Context, profile: str | None, region: str | None, verbose: bool) -> None:
     """AWS FinOps Intelligence — AI-powered cost analysis and waste detection."""
     ctx.ensure_object(dict)
     ctx.obj["profile"] = profile
@@ -66,9 +65,9 @@ def cli(ctx: click.Context, profile: Optional[str], region: Optional[str], verbo
 @click.pass_context
 def analyze(ctx: click.Context, days: int, top: int, slack: bool, json_output: bool) -> None:
     """Run full cost analysis: spend summary, anomalies, and waste detection."""
-    from finops.collectors.cost_explorer import CostExplorerCollector
     from finops.analyzers.anomaly import detect_anomalies
     from finops.analyzers.waste import WasteDetector
+    from finops.collectors.cost_explorer import CostExplorerCollector
     from finops.reporters.slack import post_daily_digest
 
     session = _build_session(ctx)
@@ -118,9 +117,9 @@ def analyze(ctx: click.Context, days: int, top: int, slack: bool, json_output: b
 @click.pass_context
 def explain(ctx: click.Context, service: str, days: int) -> None:
     """Get an AI explanation of cost anomalies for a specific service."""
-    from finops.collectors.cost_explorer import CostExplorerCollector
-    from finops.analyzers.anomaly import detect_anomalies
     from finops.ai.explainer import explain_anomaly
+    from finops.analyzers.anomaly import detect_anomalies
+    from finops.collectors.cost_explorer import CostExplorerCollector
 
     with _err_console.status(f"Fetching data for {service}..."):
         collector = CostExplorerCollector(_build_session(ctx))
@@ -158,10 +157,10 @@ def explain(ctx: click.Context, service: str, days: int) -> None:
 @click.option("--min-savings", default=50.0, show_default=True, help="Minimum monthly savings to report (USD)")
 @click.option("--terraform", is_flag=True, help="Generate Terraform remediation snippets via AI")
 @click.pass_context
-def waste(ctx: click.Context, service: Optional[str], min_savings: float, terraform: bool) -> None:
+def waste(ctx: click.Context, service: str | None, min_savings: float, terraform: bool) -> None:
     """Scan for idle and over-provisioned resources."""
-    from finops.analyzers.waste import WasteDetector
     from finops.ai.explainer import generate_remediation_terraform
+    from finops.analyzers.waste import WasteDetector
 
     session = _build_session(ctx)
     detector = WasteDetector(session, region=_region(ctx, session))
@@ -219,8 +218,8 @@ def waste(ctx: click.Context, service: Optional[str], min_savings: float, terraf
 @click.pass_context
 def forecast(ctx: click.Context, days: int, horizon: int, top: int, json_output: bool, output) -> None:
     """Project future AWS spend using linear regression on historical data."""
-    from finops.collectors.cost_explorer import CostExplorerCollector
     from finops.analyzers.forecast import forecast_costs, format_forecast_report
+    from finops.collectors.cost_explorer import CostExplorerCollector
 
     with _err_console.status(f"[bold green]Fetching {days} days of spend data..."):
         collector = CostExplorerCollector(_build_session(ctx))
@@ -309,12 +308,12 @@ def forecast(ctx: click.Context, days: int, horizon: int, top: int, json_output:
 @click.option("--month", default=None, help="Month to report (YYYY-MM, default: current month)")
 @click.option("--output", default="executive-summary.md", show_default=True, help="Output file path")
 @click.pass_context
-def report(ctx: click.Context, month: Optional[str], output: str) -> None:
+def report(ctx: click.Context, month: str | None, output: str) -> None:
     """Generate an executive FinOps summary report."""
-    from finops.collectors.cost_explorer import CostExplorerCollector
+    from finops.ai.explainer import generate_executive_summary
     from finops.analyzers.anomaly import detect_anomalies
     from finops.analyzers.waste import WasteDetector
-    from finops.ai.explainer import generate_executive_summary
+    from finops.collectors.cost_explorer import CostExplorerCollector
 
     session = _build_session(ctx)
     with _err_console.status("Gathering data for report..."):
@@ -393,7 +392,6 @@ def _print_summary(total_mtd, forecast, anomalies, waste_items, top_services) ->
 @cli.group()
 def budgets() -> None:
     """Manage and monitor AWS Budgets."""
-    pass
 
 
 @budgets.command("list")
@@ -525,9 +523,9 @@ def budgets_create(
     name: str,
     limit: float,
     alert_threshold: float,
-    email: Optional[str],
-    sns_topic: Optional[str],
-    service_filter: Optional[str],
+    email: str | None,
+    sns_topic: str | None,
+    service_filter: str | None,
     dry_run: bool,
 ) -> None:
     """Create a monthly AWS Budget with optional alerts."""
@@ -615,7 +613,7 @@ def budgets_check(slack: bool, fail_on_critical: bool) -> None:
                     webhook, data=payload, headers={"Content-Type": "application/json"}
                 ))
                 console.print("[green]✓ Slack alert sent[/green]")
-            except Exception as e:
+            except OSError as e:  # URLError/HTTPError subclass OSError
                 console.print(f"[yellow]Slack post failed: {e}[/yellow]")
 
     if fail_on_critical and critical:
@@ -761,7 +759,6 @@ def anomalies_feedback(anomaly_id: str, feedback: str) -> None:
 @cli.group()
 def savings() -> None:
     """Savings Plans coverage analysis and purchase recommendations."""
-    pass
 
 
 @savings.command("coverage")
@@ -911,8 +908,8 @@ def anomalies_detect(
     Cost Explorer daily series — tunable thresholds, per-day attribution, and
     no monitor setup required.
     """
-    from finops.collectors.cost_explorer import CostExplorerCollector
     from finops.analyzers.anomaly import detect_anomalies, enrich_with_root_causes
+    from finops.collectors.cost_explorer import CostExplorerCollector
 
     collector = CostExplorerCollector(_build_session(ctx))
     group_by = "LINKED_ACCOUNT" if by_account else "SERVICE"
@@ -1084,10 +1081,10 @@ def scan(
     json_output: bool,
 ) -> None:
     """Full FinOps scan: anomalies + waste + rightsizing, optionally posted to Slack."""
-    from finops.collectors.cost_explorer import CostExplorerCollector
     from finops.analyzers.anomaly import detect_anomalies, enrich_with_root_causes
     from finops.analyzers.rightsizing import RightsizingAnalyzer
     from finops.analyzers.waste import WasteDetector
+    from finops.collectors.cost_explorer import CostExplorerCollector
     from finops.reporters.slack import DigestData, SlackReporter
 
     session = _build_session(ctx)

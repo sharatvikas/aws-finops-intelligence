@@ -7,8 +7,7 @@ import os
 import anthropic
 
 from finops.analyzers.waste import WasteItem
-from finops.collectors.cost_explorer import ServiceSpend, DailySpend
-
+from finops.collectors.cost_explorer import DailySpend, ServiceSpend
 
 _SYSTEM_PROMPT = """You are a senior FinOps engineer and AWS Solutions Architect.
 You help engineering teams understand their AWS cloud spend and reduce waste.

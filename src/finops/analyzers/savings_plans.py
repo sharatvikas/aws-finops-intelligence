@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 import boto3
-from botocore.exceptions import ClientError
+from botocore.exceptions import BotoCoreError, ClientError
 
 log = logging.getLogger(__name__)
 
@@ -186,7 +186,7 @@ class SavingsPlansAnalyzer:
         try:
             sts = self._session.client("sts")
             return sts.get_caller_identity()["Account"]
-        except Exception:
+        except (ClientError, BotoCoreError):
             return "unknown"
 
     def _get_coverage(self, start: date, end: date) -> SPCoverage:

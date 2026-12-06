@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import boto3
@@ -169,7 +169,7 @@ class RightsizingAnalyzer:
         Uses a single GetMetricData call with two queries — GetMetricStatistics
         cannot return a plain statistic and a percentile in one request.
         """
-        end = datetime.now(timezone.utc)
+        end = datetime.now(UTC)
         start = end - timedelta(days=self._lookback_days)
         metric = {
             "Namespace": "AWS/EC2",
