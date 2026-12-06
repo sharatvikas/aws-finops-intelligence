@@ -11,11 +11,10 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
-from datetime import datetime, date
-from typing import Optional
+from datetime import UTC, date, datetime
 
 import boto3
-from botocore.exceptions import ClientError
+from botocore.exceptions import BotoCoreError, ClientError
 
 
 @dataclass
@@ -55,7 +54,7 @@ class BudgetStatus:
         try:
             end = datetime.strptime(self.end_date[:10], "%Y-%m-%d").date()
             return max(0, (end - date.today()).days)
-        except Exception:
+        except (ValueError, TypeError):
             return -1
 
     @property
@@ -80,7 +79,7 @@ class BudgetManager:
             try:
                 sts = boto3.client("sts")
                 self._account_id = sts.get_caller_identity()["Account"]
-            except Exception:
+            except (ClientError, BotoCoreError):
                 self._account_id = "000000000000"
 
     def list_budgets(self) -> list[BudgetStatus]:
@@ -99,7 +98,7 @@ class BudgetManager:
                 try:
                     status = self._parse_budget(b)
                     statuses.append(status)
-                except Exception:
+                except (KeyError, ValueError, TypeError):  # skip malformed budget entries
                     continue
 
         return sorted(statuses, key=lambda s: s.pct_forecasted, reverse=True)
@@ -131,8 +130,8 @@ class BudgetManager:
                     "threshold": n.get("Threshold"),
                     "comparison": n.get("ComparisonOperator"),
                 })
-        except Exception:
-            pass
+        except ClientError:
+            pass  # notifications are optional; keep the 80% default
 
         pct_used = (actual_amount / limit_amount * 100) if limit_amount > 0 else 0
         pct_forecasted = (forecasted_amount / limit_amount * 100) if limit_amount > 0 else 0
@@ -158,12 +157,12 @@ class BudgetManager:
         name: str,
         limit_usd: float,
         alert_threshold_pct: float,
-        email: Optional[str] = None,
-        sns_topic_arn: Optional[str] = None,
-        service_filter: Optional[str] = None,
+        email: str | None = None,
+        sns_topic_arn: str | None = None,
+        service_filter: str | None = None,
     ) -> bool:
         """Create a monthly cost budget with optional email/SNS alert."""
-        now = datetime.utcnow()
+        now = datetime.now(UTC)
         start = date(now.year, now.month, 1).isoformat() + "T00:00:00Z"
         # End of next year to avoid expiry
         end = date(now.year + 2, 1, 1).isoformat() + "T00:00:00Z"
@@ -246,7 +245,7 @@ class BudgetManager:
                     "actual": float(entry.get("ActualAmount", {}).get("Amount", 0)),
                 })
             return history
-        except Exception:
+        except (ClientError, BotoCoreError):
             return []
 
 

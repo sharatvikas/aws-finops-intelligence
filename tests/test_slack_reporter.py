@@ -19,18 +19,18 @@ from finops.reporters.slack import (
 
 
 def _anomaly(**overrides) -> CostAnomaly:
-    base = dict(
-        service="Amazon EC2",
-        date="2026-07-01",
-        amount=8200.0,
-        baseline_avg=5700.0,
-        baseline_stddev=300.0,
-        z_score=5.6,
-        change_pct=43.0,
-        severity="CRITICAL",
-        baseline_median=5700.0,
-        dollar_impact=2500.0,
-    )
+    base = {
+        "service": "Amazon EC2",
+        "date": "2026-07-01",
+        "amount": 8200.0,
+        "baseline_avg": 5700.0,
+        "baseline_stddev": 300.0,
+        "z_score": 5.6,
+        "change_pct": 43.0,
+        "severity": "CRITICAL",
+        "baseline_median": 5700.0,
+        "dollar_impact": 2500.0,
+    }
     base.update(overrides)
     return CostAnomaly(**base)
 

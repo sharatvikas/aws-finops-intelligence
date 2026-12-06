@@ -199,16 +199,16 @@ def format_forecast_report(forecast: CostForecast) -> str:
     lines = [
         "## AWS Cost Forecast",
         "",
-        f"**Forecast date:** {forecast.forecast_date}  "
-        f"|  **History:** {forecast.history_days} days",
+        (f"**Forecast date:** {forecast.forecast_date}  "
+        f"|  **History:** {forecast.history_days} days"),
         "",
         "| Period | Projected Total | vs Current |",
         "|---|---|---|",
         f"| Current (est. monthly) | ${forecast.total_current_monthly:,.2f} | baseline |",
-        f"| Next 30 days | ${forecast.total_projected_30d:,.2f} | "
-        f"{sign}{forecast.month_over_month_change_pct:.1f}% |",
-        f"| Next 90 days | ${forecast.total_projected_90d:,.2f} | "
-        f"{'3x' if forecast.month_over_month_change_pct == 0 else 'see trend'} |",
+        (f"| Next 30 days | ${forecast.total_projected_30d:,.2f} | "
+        f"{sign}{forecast.month_over_month_change_pct:.1f}% |"),
+        (f"| Next 90 days | ${forecast.total_projected_90d:,.2f} | "
+        f"{'3x' if forecast.month_over_month_change_pct == 0 else 'see trend'} |"),
         "",
     ]
 
@@ -257,7 +257,7 @@ def format_forecast_report(forecast: CostForecast) -> str:
 
     lines.extend([
         "",
-        "> Forecasts use linear regression on historical Cost Explorer data. "
-        "Accuracy depends on spend stability. High-volatility services show lower confidence.",
+        ("> Forecasts use linear regression on historical Cost Explorer data. "
+        "Accuracy depends on spend stability. High-volatility services show lower confidence."),
     ])
     return "\n".join(lines)

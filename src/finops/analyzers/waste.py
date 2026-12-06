@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import boto3
@@ -87,7 +87,7 @@ class WasteDetector:
                 size_gb = vol["Size"]
                 vol_type = vol["VolumeType"]
                 created = vol["CreateTime"]
-                age_days = (datetime.now(timezone.utc) - created.replace(tzinfo=timezone.utc)).days
+                age_days = (datetime.now(UTC) - created.replace(tzinfo=UTC)).days
 
                 # Estimate cost: gp3 ~$0.08/GB/month, io1 ~$0.125/GB/month
                 cost_per_gb = 0.08 if vol_type in ("gp2", "gp3") else 0.125
@@ -134,18 +134,18 @@ class WasteDetector:
     def find_old_ebs_snapshots(self, age_days: int = 90) -> list[WasteItem]:
         """Find EBS snapshots older than age_days with no lifecycle policy indicator."""
         items = []
-        cutoff = datetime.now(timezone.utc) - timedelta(days=age_days)
+        cutoff = datetime.now(UTC) - timedelta(days=age_days)
 
         paginator = self._ec2.get_paginator("describe_snapshots")
         for page in paginator.paginate(OwnerIds=["self"]):
             for snap in page["Snapshots"]:
-                start = snap["StartTime"].replace(tzinfo=timezone.utc)
+                start = snap["StartTime"].replace(tzinfo=UTC)
                 if start > cutoff:
                     continue
 
                 snap_id = snap["SnapshotId"]
                 size_gb = snap["VolumeSize"]
-                age = (datetime.now(timezone.utc) - start).days
+                age = (datetime.now(UTC) - start).days
                 monthly_cost = size_gb * 0.05  # $0.05/GB/month for snapshots
 
                 items.append(WasteItem(
@@ -197,7 +197,7 @@ class WasteDetector:
 
     def _get_avg_cpu(self, instance_id: str, days: int = 7) -> float | None:
         """Get average EC2 CPU utilization via CloudWatch."""
-        end = datetime.now(timezone.utc)
+        end = datetime.now(UTC)
         start = end - timedelta(days=days)
 
         resp = self._cw.get_metric_statistics(
@@ -216,7 +216,7 @@ class WasteDetector:
 
     def _get_rds_avg_cpu(self, db_id: str, days: int = 7) -> float | None:
         """Get average RDS CPU utilization."""
-        end = datetime.now(timezone.utc)
+        end = datetime.now(UTC)
         start = end - timedelta(days=days)
 
         resp = self._cw.get_metric_statistics(

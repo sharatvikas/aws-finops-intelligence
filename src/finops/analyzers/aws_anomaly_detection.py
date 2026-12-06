@@ -20,12 +20,11 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import boto3
 from botocore.exceptions import ClientError
-
 
 AWS_REGION = os.environ.get("AWS_DEFAULT_REGION", "us-east-1")
 AWS_PROFILE = os.environ.get("AWS_PROFILE", "")
@@ -210,7 +209,7 @@ class AnomalyDetectionManager:
         feedback: str | None = None,  # "PLANNED_ACTIVITY" | "NOT_ANOMALY" | "ANOMALY"
     ) -> list[AWSAnomaly]:
         """Retrieve anomalies detected within the last N days."""
-        end = datetime.now(timezone.utc)
+        end = datetime.now(UTC)
         start = end - timedelta(days=days_back)
 
         date_interval = {
