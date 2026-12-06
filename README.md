@@ -1,6 +1,6 @@
 # aws-finops-intelligence
 
-> **AI-driven AWS cost intelligence platform.** Ingests Cost Explorer, Trusted Advisor, and resource utilization data to surface anomalies, identify waste, and generate actionable rightsizing recommendations — with natural language explanations and Terraform remediation snippets.
+> **AI-driven AWS cost intelligence platform.** Ingests Cost Explorer, CloudWatch, and resource inventory data to surface anomalies, identify waste, and generate actionable rightsizing recommendations — with natural language explanations and Terraform remediation snippets.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/)
@@ -34,8 +34,6 @@ This tool does what a FinOps analyst would do — but runs nightly and sends you
 | Oversized RDS instances | < 20% CPU + connection count vs. max |
 | Old EBS snapshots | Age > 90 days, no lifecycle policy |
 | Unused Elastic IPs | Not associated with running instances |
-| S3 lifecycle gaps | Objects in Standard storage > 30 days without lifecycle rule |
-| Nat Gateway overuse | Compare with Transit Gateway cost |
 
 ### Rightsizing
 - EC2: sizes on the **worst daily P90 CPU** over 14 days — the busiest day must still fit the smaller instance
@@ -85,24 +83,36 @@ TERRAFORM REMEDIATION
 
 ## Architecture
 
+```mermaid
+flowchart LR
+    GHA["GitHub Actions cron<br/>weekdays 08:00 UTC"] --> CLI
+    YOU["You, locally"] --> CLI["finops CLI (click)"]
+
+    subgraph AWS["AWS APIs (read-only, via OIDC role)"]
+        CE["Cost Explorer"]
+        CW["CloudWatch"]
+        RES["EC2 · EBS · EIP · RDS"]
+        FIN["Budgets · Savings Plans ·<br/>Cost Anomaly Detection"]
+    end
+
+    CLI --> COL["collectors/cost_explorer"]
+    CE --> COL
+    COL --> AN["anomaly<br/>median + MAD, seasonality,<br/>root-cause drill-down"]
+    COL --> FC["forecast<br/>linear regression"]
+    CW --> RS["rightsizing<br/>P90 CPU"]
+    RES --> WS["waste<br/>idle / unattached / old"]
+    CW --> WS
+    FIN --> BS["budgets · savings_plans ·<br/>aws_anomaly_detection"]
+
+    AN & RS & WS --> AI["ai/explainer<br/>Claude: why + Terraform fix"]
+    AN & RS & WS & FC & BS --> REP["reporters"]
+    AI --> REP
+    REP --> SL["Slack Block Kit digest"]
+    REP --> TF["Terraform remediation snippets"]
+    REP --> JS["JSON / terminal tables"]
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                 aws-finops-intelligence                     │
-│                                                             │
-│  Collectors                    Analysis                     │
-│  ┌───────────────┐    ┌────────────────────────────────┐   │
-│  │ Cost Explorer │    │                                │   │
-│  │ CloudWatch    │───▶│   Statistical Anomaly Engine   │   │
-│  │ Trusted Adv.  │    │   + Claude API Explanation     │   │
-│  │ EC2/RDS APIs  │    │                                │   │
-│  └───────────────┘    └────────────┬───────────────────┘   │
-│                                    │                        │
-│  ┌─────────────────────────────────▼──────────────────┐    │
-│  │                  Report Generator                  │    │
-│  │    Slack Digest │ HTML Report │ Terraform Snippets │    │
-│  └────────────────────────────────────────────────────┘    │
-└─────────────────────────────────────────────────────────────┘
-```
+
+Everything AI-generated is advisory: the statistics decide what is flagged, and Claude only explains it and drafts a fix.
 
 ---
 
@@ -111,9 +121,11 @@ TERRAFORM REMEDIATION
 ```bash
 git clone https://github.com/sharatvikas/aws-finops-intelligence.git
 cd aws-finops-intelligence
-pip install -e ".[dev]"
+uv sync --all-extras          # or: pip install -e ".[dev]"
 
-finops scan            # anomalies + waste + rightsizing in one pass
+uv run python demo/run_demo.py   # offline demo, no AWS account needed
+uv run pytest                    # 69 tests (moto + stubbed boto3)
+uv run finops scan               # real account: anomalies + waste + rightsizing
 ```
 
 ## Try it locally
@@ -205,14 +217,15 @@ The digest renders as: header, MTD/forecast/savings/anomaly summary, top
 anomalies with root-cause hints, waste findings, rightsizing recommendations
 with monthly $ impact, and top services by spend.
 
-### Scheduled Nightly Run (Lambda)
+### Scheduled run (GitHub Actions)
 
-```bash
-# Deploy as Lambda + EventBridge rule
-cdk deploy FinOpsStack \
-  --context slackWebhook=$SLACK_WEBHOOK \
-  --context anthropicKey=$ANTHROPIC_API_KEY
-```
+[`.github/workflows/scheduled-analysis.yaml`](.github/workflows/scheduled-analysis.yaml) runs the analysis every weekday at 08:00 UTC (and on demand via *Run workflow*). It assumes a read-only AWS role over OIDC, so no long-lived keys, and posts to Slack.
+
+| Secret | Purpose |
+|---|---|
+| `AWS_ROLE_ARN` | Read-only role trusted for GitHub OIDC |
+| `SLACK_WEBHOOK_URL` | Incoming webhook for the digest (optional) |
+| `ANTHROPIC_API_KEY` | AI explanations (optional; stats run without it) |
 
 ---
 
@@ -246,22 +259,13 @@ aws-finops-intelligence/
 
 ## Multi-Account Support
 
-Supports AWS Organizations via assume-role chaining. Configure accounts in `config.yaml`:
+Point it at an AWS Organizations **management (payer) account** and Cost Explorer already sees every linked account. Group anomaly detection by account instead of by service:
 
-```yaml
-accounts:
-  - name: production
-    account_id: "123456789012"
-    role: arn:aws:iam::123456789012:role/FinOpsReadRole
-  - name: staging
-    account_id: "987654321098"
-    role: arn:aws:iam::987654321098:role/FinOpsReadRole
-
-thresholds:
-  anomaly_zscore: 2.5
-  idle_cpu_percent: 5
-  idle_days: 7
+```bash
+finops anomalies detect --by-account
 ```
+
+Root-cause drill-down then reports which `LINKED_ACCOUNT` moved. Assume-role fan-out across accounts (for the resource-level waste and rightsizing scans) is on the roadmap.
 
 ---
 
@@ -276,7 +280,9 @@ thresholds:
 - [ ] RDS rightsizing
 - [ ] Terraform remediation auto-PR
 - [ ] Grafana dashboard export
-- [ ] Multi-account Organizations support (per-account anomaly grouping done)
+- [ ] Multi-account assume-role fan-out for waste/rightsizing (per-account anomaly grouping done)
+- [ ] Trusted Advisor collector, S3 lifecycle and NAT Gateway waste checks
+- [ ] HTML report
 - [ ] Bedrock model option (no external API)
 
 ---
