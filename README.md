@@ -13,7 +13,7 @@
 
 AWS bills are complex. Between Reserved Instances, Savings Plans, spot pricing, data transfer, and hundreds of service dimensions, even experienced engineers miss optimization opportunities worth thousands of dollars a month.
 
-This tool does what a FinOps analyst would do — but runs nightly and sends you a Slack digest.
+This tool does what a FinOps analyst would do — from one command, and can send you a Slack digest.
 
 ---
 
@@ -85,10 +85,9 @@ TERRAFORM REMEDIATION
 
 ```mermaid
 flowchart LR
-    GHA["GitHub Actions cron<br/>weekdays 08:00 UTC"] --> CLI
     YOU["You, locally"] --> CLI["finops CLI (click)"]
 
-    subgraph AWS["AWS APIs (read-only, via OIDC role)"]
+    subgraph AWS["AWS APIs (read-only)"]
         CE["Cost Explorer"]
         CW["CloudWatch"]
         RES["EC2 · EBS · EIP · RDS"]
@@ -217,16 +216,6 @@ The digest renders as: header, MTD/forecast/savings/anomaly summary, top
 anomalies with root-cause hints, waste findings, rightsizing recommendations
 with monthly $ impact, and top services by spend.
 
-### Scheduled run (GitHub Actions)
-
-[`.github/workflows/scheduled-analysis.yaml`](.github/workflows/scheduled-analysis.yaml) runs the analysis every weekday at 08:00 UTC (and on demand via *Run workflow*). It assumes a read-only AWS role over OIDC, so no long-lived keys, and posts to Slack.
-
-| Secret | Purpose |
-|---|---|
-| `AWS_ROLE_ARN` | Read-only role trusted for GitHub OIDC |
-| `SLACK_WEBHOOK_URL` | Incoming webhook for the digest (optional) |
-| `ANTHROPIC_API_KEY` | AI explanations (optional; stats run without it) |
-
 ---
 
 ## Project Structure
@@ -275,7 +264,7 @@ Root-cause drill-down then reports which `LINKED_ACCOUNT` moved. Assume-role fan
 - [x] EBS unattached volume detection
 - [x] Cost anomaly detection (robust MAD z-score + seasonality + root-cause hints)
 - [x] EC2 rightsizing (P90 CPU based)
-- [x] Slack daily digest (webhook + bot token, dry-run)
+- [x] Slack digest (webhook + bot token, dry-run)
 - [x] Savings Plan gap analysis
 - [ ] RDS rightsizing
 - [ ] Terraform remediation auto-PR
